@@ -1,0 +1,22 @@
+{
+  "name": "GF-plugin-钙妻",
+  "plugin": "钙妻",
+  "version": "0.4.0",
+  "type": "module",
+  "main": "index.mjs",
+  "description": "QQ 官方机器人群管套件：入群审核/验证、违禁词、禁发、刷屏检测、黑白名单、视频解析与进退通知",
+  "author": "tc-404",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --experimental-strip-types tests/fmt.test.ts"
+  },
+  "dependencies": {
+    "@jsquash/webp": "^1.5.0",
+    "omggif": "^1.0.10",
+    "pngjs": "^7.0.0"
+  },
+  "webui": "webui/admin.html",
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

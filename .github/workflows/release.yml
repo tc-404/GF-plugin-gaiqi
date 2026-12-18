@@ -1,0 +1,47 @@
+name: 发布正式版
+
+# 在 GitHub 上创建新 Release（发布）时触发：自动构建正式版并上传到该 Release 的附件区。
+# 与 扩展 - 音乐插件前置 同一套机制：checkout Release 对应的 tag → 构建 → pack.py 打 zip → gh release upload。
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库（使用 Release 对应的 tag）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装根目录依赖
+        run: npm ci
+
+      - name: 运行测试
+        run: npm test
+
+      - name: 构建插件（无 kakake 宿主，用 devDependencies 的 esbuild 出 dist/）
+        run: npm run build
+
+      - name: 打包正式版 zip
+        run: python3 pack.py
+
+      - name: 上传到 Release 附件区
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" GF-plugin-钙妻-v*.zip --clobber

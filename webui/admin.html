@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钙妻</title>
+<style>
+  :root {
+    --bg: #e9edf3;
+    --card: #ffffff;
+    --head: #f8fafc;
+    --ink: #1f2937;
+    --muted: #64748b;
+    --line: #d5dde8;
+    --accent: #2563eb;
+    --accent-soft: #eef4ff;
+    --ok: #16a34a;
+    --warn: #f59e0b;
+    --bad: #dc2626;
+    --top-h: 58px;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+  html, body { margin: 0; padding: 0; min-height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  [hidden] { display: none !important; }
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 11px 20px;
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+  .top h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .top input {
+    flex: 1 1 auto;
+    max-width: 460px;
+    min-width: 0;
+    height: 38px;
+    padding: 0 12px;
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .top input:focus { border-color: var(--accent); }
+  .top input.is-valid {
+    border-color: var(--ok);
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+  }
+  .top input.is-error {
+    border-color: var(--bad);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    padding: 18px clamp(14px, 2.4vw, 28px) 40px;
+  }
+  .card {
+    position: relative;
+    width: 100%;
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .card.is-dirty {
+    border-color: var(--warn);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16), 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .card.is-saved {
+    border-color: var(--ok);
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .card.is-error {
+    border-color: var(--bad);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .card > summary {
+    position: sticky;
+    top: var(--top-h);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 10px 16px;
+    background: var(--head);
+    border-radius: calc(var(--radius) - 2px);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .card[open] > summary {
+    border-bottom: 1px solid var(--line);
+    border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+  }
+  .card > summary::-webkit-details-marker { display: none; }
+  .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .name::before {
+    content: "▸";
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .card[open] .name::before { content: "▾"; }
+  .acts {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+  .acts button {
+    min-width: 44px;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .acts button:hover { border-color: #94a3b8; }
+  .acts button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .acts button:disabled:hover { border-color: #cbd5e1; }
+  .acts button.is-done {
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+  .acts button[data-act="save"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .acts button[data-act="save"]:hover { filter: brightness(0.96); }
+  .body {
+    padding: 18px 16px 20px;
+    background: #fff;
+    border-radius: 0 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+  .field > span {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .field input[type="text"],
+  .field input[type="number"],
+  .field textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+  .field input[type="text"]:focus,
+  .field input[type="number"]:focus,
+  .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+  .field textarea {
+    resize: vertical;
+    min-height: 92px;
+    line-height: 1.55;
+  }
+  .wide { grid-column: 1 / -1; }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .check:hover { border-color: #cbd5e1; }
+  .check input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .opt {
+    position: relative;
+    cursor: pointer;
+  }
+  .opt input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .opt span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 15px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 999px;
+    background: #fff;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+    transition: border-color 0.12s, background 0.12s, color 0.12s;
+  }
+  .opt:hover span { border-color: #94a3b8; }
+  .opt input:checked + span {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 8px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 6px 5px 11px;
+    background: #f1f5f9;
+    border: 1px solid #dbe3ee;
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip-del {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #64748b;
+    font-size: 14px;
+    line-height: 20px;
+    cursor: pointer;
+  }
+  .chip-del:hover {
+    background: #fee2e2;
+    color: var(--bad);
+  }
+  .chip-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 999px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.72;
+  }
+  .chip-add:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+    opacity: 1;
+  }
+  .adder {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .adder input {
+    flex: 1 1 160px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+  .adder input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+  .adder button {
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .adder button:hover { background: var(--accent-soft); }
+  .users {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 8px;
+  }
+  .user-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+  }
+  .avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border-radius: 50%;
+    background: #dbe3ee;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 700;
+    object-fit: cover;
+    overflow: hidden;
+  }
+  .user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .uid {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "SF Mono", Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .why {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.36);
+  }
+  .modal {
+    position: relative;
+    width: min(420px, 100%);
+    padding: 18px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.22);
+  }
+  .modal input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 2px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+  .modal input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+  .modal input.is-invalid {
+    border-color: var(--bad);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+  }
+  .modal-acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .modal-acts button {
+    height: 34px;
+    padding: 0 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .modal-acts button[data-modal-save] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .modal-close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 16px;
+    line-height: 26px;
+    cursor: pointer;
+  }
+  .modal-close:hover { background: #e2e8f0; }
+  .user-del {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #475569;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .user-del:hover {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: var(--bad);
+  }
+  @media (orientation: landscape) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (orientation: portrait) {
+    .top {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding: 10px 14px;
+    }
+    .top input { max-width: none; width: 100%; }
+    main { gap: 12px; padding: 12px 12px 32px; }
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .users { grid-template-columns: minmax(0, 1fr); }
+    .card > summary { padding: 9px 10px; gap: 6px; }
+    .acts { gap: 4px; }
+    .acts button { min-width: 40px; height: 26px; padding: 0 7px; font-size: 11.5px; }
+    .body { padding: 14px 12px 16px; }
+  }
+  @media (max-width: 680px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .users { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="top" id="top">
+  <h1>钙妻</h1>
+  <input id="gid" type="text" placeholder="群ID" autocomplete="off" spellcheck="false">
+</div>
+<main id="main">
+  <details class="card" data-section="yz">
+    <summary>
+      <span class="name">入群验证</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <div class="field" data-field="mode" data-type="choice"><span>题目</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="yz_mode" value="随机数字"><span>随机数字</span></label>
+            <label class="opt"><input type="radio" name="yz_mode" value="随机算式"><span>随机算式</span></label>
+            <label class="opt"><input type="radio" name="yz_mode" value="随机字母"><span>随机字母</span></label>
+          </div>
+        </div>
+        <div class="field" data-field="ext" data-type="choice"><span>交互</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="yz_ext" value="初始模式"><span>初始模式</span></label>
+            <label class="opt"><input type="radio" name="yz_ext" value="蓝字交互"><span>蓝字交互</span></label>
+            <label class="opt"><input type="radio" name="yz_ext" value="禁言按钮"><span>禁言按钮</span></label>
+          </div>
+        </div>
+        <label class="field"><span>尝试次数</span><input type="number" min="1" data-field="tries"></label>
+        <label class="field"><span>限时（秒）</span><input type="number" min="10" data-field="timeout"></label>
+        <div class="field" data-field="failPunish" data-type="choice"><span>失败处罚</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="yz_failPunish" value="踢出"><span>踢出</span></label>
+            <label class="opt"><input type="radio" name="yz_failPunish" value="禁言"><span>禁言</span></label>
+            <label class="opt"><input type="radio" name="yz_failPunish" value="通报"><span>通报</span></label>
+          </div>
+        </div>
+        <div class="field" data-field="timeoutPunish" data-type="choice"><span>超时处罚</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="yz_timeoutPunish" value="踢出"><span>踢出</span></label>
+            <label class="opt"><input type="radio" name="yz_timeoutPunish" value="禁言"><span>禁言</span></label>
+            <label class="opt"><input type="radio" name="yz_timeoutPunish" value="通报"><span>通报</span></label>
+          </div>
+        </div>
+        <label class="field" data-show="failPunish:禁言|timeoutPunish:禁言"><span>禁言分钟</span><input type="number" min="1" data-field="muteMin"></label>
+        <label class="check"><input type="checkbox" data-field="exemptAllShut">全员禁言放行</label>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="rqsh">
+    <summary>
+      <span class="name">入群审核</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <div class="field" data-field="mode" data-type="choice"><span>模式</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="rqsh_mode" value="字数"><span>字数</span></label>
+            <label class="opt"><input type="radio" name="rqsh_mode" value="答案"><span>答案</span></label>
+          </div>
+        </div>
+        <label class="field" data-show="mode:字数"><span>字数门槛</span><input type="number" min="0" data-field="len"></label>
+        <div class="field" data-field="fail" data-type="choice"><span>不符处理</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="rqsh_fail" value="拒绝"><span>拒绝</span></label>
+            <label class="opt"><input type="radio" name="rqsh_fail" value="拉黑"><span>拒绝并拉黑</span></label>
+            <label class="opt"><input type="radio" name="rqsh_fail" value="人工"><span>人工</span></label>
+          </div>
+        </div>
+        <label class="field"><span>每日上限</span><input type="number" min="0" data-field="daily"></label>
+        <div class="field wide" data-show="mode:答案"><span>精准答案</span>
+          <div class="chips" data-chips="ans"></div>
+        </div>
+        <div class="field wide" data-show="mode:答案"><span>模糊答案</span>
+          <div class="chips" data-chips="fuzzy"></div>
+        </div>
+        <div class="field wide"><span>过滤词</span>
+          <div class="chips" data-chips="filters"></div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="notify">
+    <summary>
+      <span class="name">进退通知</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="join">进群通知</label>
+        <label class="check"><input type="checkbox" data-field="leave">退群通知</label>
+        <label class="field wide"><span>进群文案</span><textarea data-field="joinText" rows="5"></textarea></label>
+        <label class="field wide"><span>退群文案</span><textarea data-field="leaveText" rows="5"></textarea></label>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="spjx">
+    <summary>
+      <span class="name">视频解析</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <label class="check"><input type="checkbox" data-field="platforms.blbl">B站</label>
+        <label class="check"><input type="checkbox" data-field="platforms.dy">抖音</label>
+        <label class="check"><input type="checkbox" data-field="platforms.xhs">小红书</label>
+        <label class="check"><input type="checkbox" data-field="platforms.ks">快手</label>
+        <label class="check"><input type="checkbox" data-field="platforms.toutiao">今日头条</label>
+        <label class="check"><input type="checkbox" data-field="platforms.tt">TikTok</label>
+        <label class="check"><input type="checkbox" data-field="platforms.x">X</label>
+        <label class="check"><input type="checkbox" data-field="platforms.tg">Telegram</label>
+        <label class="check"><input type="checkbox" data-field="pdf">图集输出 PDF</label>
+        <label class="check"><input type="checkbox" data-field="audio">音频发送</label>
+        <div class="field" data-field="bigVideo" data-type="choice"><span>大视频</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="spjx_bigVideo" value="link"><span>发链接</span></label>
+            <label class="opt"><input type="radio" name="spjx_bigVideo" value="file"><span>走文件</span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="spam">
+    <summary>
+      <span class="name">刷屏检测</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <label class="field"><span>短窗口（秒）</span><input type="number" min="1" max="60" data-field="shortSec"></label>
+        <label class="field"><span>短窗口条数</span><input type="number" min="2" max="20" data-field="shortCount"></label>
+        <label class="field"><span>长窗口（秒）</span><input type="number" min="30" max="300" data-field="longSec"></label>
+        <label class="field"><span>长窗口条数</span><input type="number" min="5" max="60" data-field="longCount"></label>
+        <label class="check"><input type="checkbox" data-field="mute">禁言</label>
+        <label class="field"><span>禁言（秒）</span><input type="number" min="60" max="86400" data-field="muteSec"></label>
+        <label class="check"><input type="checkbox" data-field="revoke">撤回</label>
+        <label class="check"><input type="checkbox" data-field="notify">通知</label>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="forbid">
+    <summary>
+      <span class="name">禁发管理</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <label class="check"><input type="checkbox" data-field="image">图片</label>
+        <label class="check"><input type="checkbox" data-field="stickerStatic">静态表情</label>
+        <label class="check"><input type="checkbox" data-field="stickerGif">动态表情</label>
+        <label class="check"><input type="checkbox" data-field="stickerBig">大表情</label>
+        <label class="check"><input type="checkbox" data-field="emoji">小表情</label>
+        <label class="check"><input type="checkbox" data-field="video">视频</label>
+        <label class="check"><input type="checkbox" data-field="record">语音</label>
+        <label class="check"><input type="checkbox" data-field="card">卡片</label>
+        <label class="check"><input type="checkbox" data-field="forward">合并转发</label>
+        <div class="field" data-field="mode" data-type="choice"><span>处理方式</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="forbid_mode" value="撤回"><span>撤回</span></label>
+            <label class="opt"><input type="radio" name="forbid_mode" value="禁言"><span>禁言</span></label>
+            <label class="opt"><input type="radio" name="forbid_mode" value="撤回+禁言"><span>撤回+禁言</span></label>
+          </div>
+        </div>
+        <label class="field" data-show="mode:禁言|mode:撤回+禁言"><span>禁言（秒）</span><input type="number" min="60" max="86400" data-field="muteSec"></label>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="wjgl">
+    <summary>
+      <span class="name">违禁管理</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">开关</label>
+        <div class="field" data-field="mode" data-type="choice"><span>处理方式</span>
+          <div class="choice">
+            <label class="opt"><input type="radio" name="wjgl_mode" value="撤回"><span>撤回</span></label>
+            <label class="opt"><input type="radio" name="wjgl_mode" value="禁言"><span>禁言</span></label>
+            <label class="opt"><input type="radio" name="wjgl_mode" value="撤回+禁言"><span>撤回+禁言</span></label>
+          </div>
+        </div>
+        <label class="field" data-show="mode:禁言|mode:撤回+禁言"><span>禁言（秒）</span><input type="number" min="60" max="86400" data-field="muteSec"></label>
+        <div class="field wide"><span>模糊词库</span>
+          <div class="chips" data-chips="fuzzy"></div>
+        </div>
+        <div class="field wide"><span>精准词库</span>
+          <div class="chips" data-chips="exact"></div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="card" data-section="hbmd">
+    <summary>
+      <span class="name">黑白名单</span>
+      <span class="acts">
+        <button type="button" data-act="save">保存</button>
+        <button type="button" data-act="reset">重置</button>
+        <button type="button" data-act="copy">复制</button>
+        <button type="button" data-act="paste" disabled>粘贴</button>
+      </span>
+    </summary>
+    <div class="body">
+      <div class="grid">
+        <label class="check"><input type="checkbox" data-field="on">本群开关</label>
+        <label class="check"><input type="checkbox" data-field="autoBlack">退群自动拉黑</label>
+        <div class="field wide"><span>本群黑名单</span>
+          <div class="users" data-users="black"></div>
+          <div class="adder">
+            <input type="text" data-add-uid="black" placeholder="用户ID">
+            <input type="text" data-add-reason="black" placeholder="理由">
+            <button type="button" data-add-user="black">添加</button>
+          </div>
+        </div>
+        <div class="field wide"><span>本群白名单</span>
+          <div class="users" data-users="white"></div>
+          <div class="adder">
+            <input type="text" data-add-uid="white" placeholder="用户ID">
+            <button type="button" data-add-user="white">添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+</main>
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <button type="button" class="modal-close" data-modal-close>×</button>
+    <input type="text" id="modalInput" autocomplete="off" spellcheck="false">
+    <div class="modal-acts">
+      <button type="button" data-modal-cancel>取消</button>
+      <button type="button" data-modal-save>保存</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var ID = window.__KAKAKE_PLUGIN_ID__ || 'GF-plugin-钙妻';
+  var ACCOUNT_KEY = window.__KAKAKE_PLUGIN_ACCOUNT__ || '';
+  var API = '/api/Plugin/ext/' + encodeURIComponent(ID) + (ACCOUNT_KEY ? '/a/' + encodeURIComponent(ACCOUNT_KEY) : '');
+  var input = document.getElementById('gid');
+  var topBar = document.getElementById('top');
+  var main = document.getElementById('main');
+  var cards = Array.prototype.slice.call(main.querySelectorAll('details[data-section]'));
+  var current = { sections: null, defaults: null, appId: '', clipboards: {} };
+  var savedFlags = {};
+  var pastedFlags = {};
+  var seq = 0;
+  var timer = null;
+
+  function syncTopHeight() {
+    document.documentElement.style.setProperty('--top-h', topBar.getBoundingClientRect().height + 'px');
+  }
+  syncTopHeight();
+  window.addEventListener('resize', syncTopHeight);
+
+  function api(path, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || 'GET', headers: {} };
+    if (opts.body !== undefined) {
+      init.headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    return fetch(API + path, init).then(function (res) {
+      return res.json();
+    }).then(function (data) {
+      if (!data || data.code) throw new Error((data && data.message) || 'error');
+      return data.data;
+    });
+  }
+
+  function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object') {
+      var out = {};
+      Object.keys(v).sort().forEach(function (k) { out[k] = canon(v[k]); });
+      return out;
+    }
+    return v;
+  }
+
+  function same(a, b) {
+    return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+  }
+
+  function setCardState(details, state) {
+    details.classList.remove('is-dirty', 'is-saved', 'is-error');
+    if (state) details.classList.add(state);
+  }
+
+  function fieldValue(details, name) {
+    var el = details.querySelector('[data-field="' + name + '"]');
+    if (!el) return '';
+    if (el.dataset.type === 'choice') {
+      var checked = el.querySelector('input[type="radio"]:checked');
+      return checked ? checked.value : '';
+    }
+    if (el.type === 'checkbox') return el.checked;
+    return el.value;
+  }
+
+  function applyVisibility(details) {
+    details.querySelectorAll('[data-show]').forEach(function (el) {
+      var rules = el.dataset.show.split('|');
+      var show = rules.some(function (rule) {
+        var at = rule.indexOf(':');
+        if (at < 0) return false;
+        return String(fieldValue(details, rule.slice(0, at))) === rule.slice(at + 1);
+      });
+      el.hidden = !show;
+    });
+  }
+
+  function avatarUrl(uid) {
+    var app = current && current.appId;
+    if (app) return 'https://q.qlogo.cn/qqapp/' + encodeURIComponent(app) + '/' + encodeURIComponent(uid) + '/640';
+    if (/^\d{5,}$/.test(uid)) return 'https://q4.qlogo.cn/g?b=qq&nk=' + encodeURIComponent(uid) + '&s=640';
+    return '';
+  }
+
+  function appendChip(box, text) {
+    var chip = document.createElement('span');
+    chip.className = 'chip';
+    var label = document.createElement('span');
+    label.className = 'chip-text';
+    label.textContent = text;
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'chip-del';
+    del.textContent = '×';
+    chip.appendChild(label);
+    chip.appendChild(del);
+    var addBtn = box.querySelector('.chip-add');
+    if (addBtn) box.insertBefore(chip, addBtn);
+    else box.appendChild(chip);
+  }
+
+  function renderChips(box, arr) {
+    box.innerHTML = '';
+    arr.forEach(function (text) { appendChip(box, text); });
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'chip-add';
+    addBtn.dataset.openChip = box.dataset.chips;
+    addBtn.textContent = '+';
+    box.appendChild(addBtn);
+  }
+
+  function appendUser(box, uid, reason) {
+    var row = document.createElement('div');
+    row.className = 'user-row';
+    row.dataset.uid = uid;
+    row.dataset.reason = reason || '';
+    var url = avatarUrl(uid);
+    if (url) {
+      var img = document.createElement('img');
+      img.className = 'avatar';
+      img.src = url;
+      img.alt = '';
+      row.appendChild(img);
+    } else {
+      var ava = document.createElement('span');
+      ava.className = 'avatar';
+      ava.textContent = (uid || '?').slice(0, 1).toUpperCase();
+      row.appendChild(ava);
+    }
+    var info = document.createElement('div');
+    info.className = 'user-info';
+    var id = document.createElement('span');
+    id.className = 'uid';
+    id.textContent = uid;
+    info.appendChild(id);
+    if (reason) {
+      var why = document.createElement('span');
+      why.className = 'why';
+      why.textContent = reason;
+      info.appendChild(why);
+    }
+    row.appendChild(info);
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'user-del';
+    del.textContent = '删除';
+    row.appendChild(del);
+    box.appendChild(row);
+  }
+
+  function renderUsers(box, arr, reasons) {
+    box.innerHTML = '';
+    arr.forEach(function (uid) {
+      appendUser(box, uid, reasons[uid] || '');
+    });
+  }
+
+  function fill(details, data) {
+    details.querySelectorAll('[data-field]').forEach(function (el) {
+      var name = el.dataset.field;
+      if (el.dataset.type === 'choice') {
+        var val = data[name] == null ? '' : String(data[name]);
+        el.querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.checked = r.value === val;
+        });
+        return;
+      }
+      if (name.indexOf('platforms.') === 0) {
+        var key = name.slice(name.indexOf('.') + 1);
+        el.checked = !!(data.platforms && data.platforms[key] === true);
+        return;
+      }
+      if (el.type === 'checkbox') {
+        el.checked = !!data[name];
+        return;
+      }
+      el.value = data[name] == null ? '' : data[name];
+    });
+    details.querySelectorAll('[data-chips]').forEach(function (box) {
+      var key = box.dataset.chips;
+      renderChips(box, Array.isArray(data[key]) ? data[key] : []);
+    });
+    details.querySelectorAll('[data-users]').forEach(function (box) {
+      var key = box.dataset.users;
+      var arr = Array.isArray(data[key]) ? data[key] : [];
+      var reasons = data.reasons && typeof data.reasons === 'object' ? data.reasons : {};
+      renderUsers(box, arr, reasons);
+    });
+    applyVisibility(details);
+  }
+
+  function collectUsers(box) {
+    var ids = [];
+    var reasons = {};
+    if (!box) return { ids: ids, reasons: reasons };
+    box.querySelectorAll('.user-row').forEach(function (row) {
+      var uid = row.dataset.uid || '';
+      if (!uid) return;
+      if (ids.indexOf(uid) < 0) ids.push(uid);
+      if (row.dataset.reason) reasons[uid] = row.dataset.reason;
+    });
+    return { ids: ids, reasons: reasons };
+  }
+
+  function collect(details) {
+    var data = {};
+    details.querySelectorAll('[data-field]').forEach(function (el) {
+      var name = el.dataset.field;
+      if (el.dataset.type === 'choice') {
+        var checked = el.querySelector('input[type="radio"]:checked');
+        data[name] = checked ? checked.value : '';
+        return;
+      }
+      if (name.indexOf('platforms.') === 0) {
+        if (!data.platforms) data.platforms = {};
+        data.platforms[name.slice(name.indexOf('.') + 1)] = el.checked;
+        return;
+      }
+      if (el.type === 'checkbox') {
+        data[name] = el.checked;
+        return;
+      }
+      if (el.type === 'number') {
+        data[name] = el.value === '' ? 0 : Number(el.value);
+        return;
+      }
+      data[name] = el.value;
+    });
+    details.querySelectorAll('[data-chips]').forEach(function (box) {
+      data[box.dataset.chips] = Array.prototype.map.call(
+        box.querySelectorAll('.chip-text'),
+        function (x) { return x.textContent; }
+      );
+    });
+    var blackBox = details.querySelector('[data-users="black"]');
+    var whiteBox = details.querySelector('[data-users="white"]');
+    if (blackBox || whiteBox) {
+      var bt = collectUsers(blackBox);
+      var wt = collectUsers(whiteBox);
+      data.black = bt.ids;
+      data.white = wt.ids;
+      data.reasons = bt.reasons;
+    }
+    return data;
+  }
+
+  function refreshState(details) {
+    var section = details.dataset.section;
+    var origin = current.sections ? current.sections[section] : null;
+    if (!origin) {
+      setCardState(details, '');
+      return;
+    }
+    var changed = !same(collect(details), origin);
+    if (changed || pastedFlags[section]) setCardState(details, 'is-dirty');
+    else setCardState(details, savedFlags[section] ? 'is-saved' : '');
+  }
+
+  function syncPasteButtons() {
+    cards.forEach(function (details) {
+      var section = details.dataset.section;
+      var pasteBtn = details.querySelector('button[data-act="paste"]');
+      if (!pasteBtn) return;
+      pasteBtn.disabled = !(current.clipboards && current.clipboards[section]);
+    });
+  }
+
+  function markInput(ok) {
+    input.classList.toggle('is-valid', !!ok);
+    input.classList.toggle('is-error', !ok && input.value.trim() !== '');
+  }
+
+  function load() {
+    var gid = input.value.trim();
+    var mine = ++seq;
+    input.classList.remove('is-valid');
+    api('/state?gid=' + encodeURIComponent(gid)).then(function (data) {
+      if (mine !== seq) return;
+      current = data;
+      savedFlags = {};
+      pastedFlags = {};
+      cards.forEach(function (details) {
+        var section = details.dataset.section;
+        fill(details, (data.sections && data.sections[section]) || (data.defaults && data.defaults[section]) || {});
+        setCardState(details, '');
+      });
+      syncPasteButtons();
+      markInput(gid !== '');
+    }).catch(function () {
+      if (mine !== seq) return;
+      current = { sections: null, defaults: null, appId: '', clipboards: {} };
+      cards.forEach(function (details) { setCardState(details, 'is-error'); });
+      syncPasteButtons();
+      input.classList.remove('is-valid');
+      input.classList.toggle('is-error', input.value.trim() !== '');
+    });
+  }
+
+  var modalMask = document.getElementById('modalMask');
+  var modalInput = document.getElementById('modalInput');
+  var chipField = null;
+
+  function openChipModal(field) {
+    if (!field) return;
+    chipField = field;
+    modalInput.value = '';
+    modalInput.classList.remove('is-invalid');
+    modalMask.hidden = false;
+    modalInput.focus();
+  }
+
+  function closeChipModal() {
+    chipField = null;
+    modalMask.hidden = true;
+    modalInput.classList.remove('is-invalid');
+  }
+
+  function saveChipModal() {
+    if (!chipField) return;
+    var box = chipField.querySelector('[data-chips]');
+    if (!box) return;
+    var val = modalInput.value.trim();
+    if (!val) {
+      modalInput.classList.add('is-invalid');
+      modalInput.focus();
+      return;
+    }
+    var exists = Array.prototype.some.call(box.querySelectorAll('.chip-text'), function (x) { return x.textContent === val; });
+    if (exists) {
+      modalInput.classList.add('is-invalid');
+      modalInput.focus();
+      return;
+    }
+    appendChip(box, val);
+    var details = chipField.closest('details[data-section]');
+    closeChipModal();
+    if (details) refreshState(details);
+  }
+
+  modalInput.addEventListener('input', function () {
+    modalInput.classList.remove('is-invalid');
+  });
+  modalInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveChipModal();
+    } else if (e.key === 'Escape') {
+      closeChipModal();
+    }
+  });
+  modalMask.addEventListener('click', function (e) {
+    if (e.target === modalMask || e.target.closest('[data-modal-close]') || e.target.closest('[data-modal-cancel]')) {
+      closeChipModal();
+      return;
+    }
+    if (e.target.closest('[data-modal-save]')) saveChipModal();
+  });
+
+  function addUser(field, key) {
+    var box = field.querySelector('[data-users]');
+    var uidInput = field.querySelector('[data-add-uid]');
+    var reasonInput = field.querySelector('[data-add-reason]');
+    if (!box || !uidInput) return;
+    var uid = uidInput.value.trim();
+    if (!uid) return;
+    var exists = Array.prototype.some.call(box.querySelectorAll('.user-row'), function (x) { return x.dataset.uid === uid; });
+    if (!exists) appendUser(box, uid, reasonInput ? reasonInput.value.trim() : '');
+    uidInput.value = '';
+    if (reasonInput) reasonInput.value = '';
+    uidInput.focus();
+  }
+
+  input.addEventListener('input', function () {
+    input.classList.remove('is-valid', 'is-error');
+    clearTimeout(timer);
+    timer = setTimeout(load, 250);
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      clearTimeout(timer);
+      load();
+    }
+  });
+
+  cards.forEach(function (details) {
+    details.addEventListener('toggle', function () {
+      if (!details.open) return;
+      cards.forEach(function (other) {
+        if (other !== details && other.open) other.open = false;
+      });
+    });
+    details.querySelector('summary').addEventListener('click', function (e) {
+      if (e.target.closest('button')) e.preventDefault();
+    });
+  });
+
+  main.addEventListener('input', function (e) {
+    var target = e.target;
+    if (target.matches && target.matches('input[data-add-uid], input[data-add-reason]')) return;
+    var details = target.closest('details[data-section]');
+    if (!details) return;
+    refreshState(details);
+  });
+  main.addEventListener('change', function (e) {
+    var details = e.target.closest('details[data-section]');
+    if (!details) return;
+    applyVisibility(details);
+    refreshState(details);
+  });
+  main.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var target = e.target;
+    if (!target.matches || !target.matches('input[data-add-uid], input[data-add-reason]')) return;
+    e.preventDefault();
+    var field = target.closest('.field');
+    if (!field) return;
+    addUser(field);
+    var details = field.closest('details[data-section]');
+    if (details) refreshState(details);
+  });
+
+  main.addEventListener('click', function (e) {
+    var chipAdd = e.target.closest('.chip-add');
+    if (chipAdd) {
+      openChipModal(chipAdd.closest('.field'));
+      return;
+    }
+    var addUserBtn = e.target.closest('[data-add-user]');
+    if (addUserBtn) {
+      var ufield = addUserBtn.closest('.field');
+      addUser(ufield, addUserBtn.dataset.addUser);
+      var udetails = ufield.closest('details[data-section]');
+      if (udetails) refreshState(udetails);
+      return;
+    }
+    var chipDel = e.target.closest('.chip-del');
+    if (chipDel) {
+      var chip = chipDel.closest('.chip');
+      var cfield = chipDel.closest('.field');
+      if (chip) chip.remove();
+      var cdetails = cfield.closest('details[data-section]');
+      if (cdetails) refreshState(cdetails);
+      return;
+    }
+    var userDel = e.target.closest('.user-del');
+    if (userDel) {
+      var row = userDel.closest('.user-row');
+      var rfield = userDel.closest('.field');
+      if (row) row.remove();
+      var rdetails = rfield.closest('details[data-section]');
+      if (rdetails) refreshState(rdetails);
+      return;
+    }
+    var btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var card = btn.closest('details[data-section]');
+    var section = card.dataset.section;
+    var gid = input.value.trim();
+    if (btn.dataset.act === 'copy') {
+      if (!gid) {
+        setCardState(card, 'is-error');
+        return;
+      }
+      api('/copy', { method: 'POST', body: { gid: gid, section: section, data: collect(card) } }).then(function () {
+        if (!current.clipboards) current.clipboards = {};
+        current.clipboards[section] = true;
+        syncPasteButtons();
+        btn.classList.add('is-done');
+        setTimeout(function () { btn.classList.remove('is-done'); }, 900);
+      }).catch(function () {
+        setCardState(card, 'is-error');
+      });
+      return;
+    }
+    if (btn.dataset.act === 'paste') {
+      api('/clipboard?section=' + encodeURIComponent(section)).then(function (data) {
+        fill(card, data || {});
+        savedFlags[section] = false;
+        pastedFlags[section] = true;
+        setCardState(card, 'is-dirty');
+      }).catch(function () {
+        setCardState(card, 'is-error');
+      });
+      return;
+    }
+    if (btn.dataset.act === 'reset') {
+      var defs = current.defaults && current.defaults[section];
+      if (defs) {
+        fill(card, defs);
+        savedFlags[section] = false;
+        pastedFlags[section] = false;
+        refreshState(card);
+      }
+      return;
+    }
+    if (!gid) {
+      setCardState(card, 'is-error');
+      return;
+    }
+    var data = collect(card);
+    api('/save', { method: 'POST', body: { gid: gid, section: section, data: data } }).then(function () {
+      if (current.sections) current.sections[section] = data;
+      savedFlags[section] = true;
+      pastedFlags[section] = false;
+      setCardState(card, 'is-saved');
+    }).catch(function () {
+      setCardState(card, 'is-error');
+    });
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
