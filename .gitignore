@@ -15,6 +15,9 @@ data/
 webui_copy_*.json
 *.local
 
+# 本地发布工具（内含明文 GitHub Token，绝不上库）
+upload-github.bat
+
 # 系统垃圾
 .DS_Store
 Thumbs.db

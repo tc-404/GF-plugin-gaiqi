@@ -80,7 +80,7 @@ esbuild.buildSync({
 
 // ---- 3. 复制配置与 WebUI 到 dist/（构建产物目录，pack.py 从这里打包）----
 const dist = path.join(root, 'dist');
-const files = ['index.mjs', 'plugin.json', 'package.json'];
+const files = ['index.mjs', 'plugin.json', 'package.json', '插件文档.md'];
 const webuiDir = 'webui';
 const copyDir = (src, dst) => {
   fs.mkdirSync(dst, { recursive: true });
