@@ -177,16 +177,19 @@ export const gqSpam = {
     else if (/^(设置刷屏间隔|设置刷屏次数|设置慢刷窗口|设置慢刷次数|设置刷屏禁言)\s*\d+$/.test(raw)) {
       body = raw; // 下面按中文别名单独处理
     } else return false;
-    if (!gqPerm.canManage(ctx, ev)) return true;
     const compact = body.replace(/\s+/g, '');
     const parts = body.trim().split(/\s+/).filter(Boolean);
     const reply = (s: string): Promise<void> => gqSend.md(ctx, gid, s);
     const refresh = async (): Promise<void> => gqSpam.refreshMenu(ctx, gid);
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
     const setNum = (keyName: keyof SpamCfg, v: number, min: number, max: number): void => {
       gqSpam.editCfg(ctx, gid, (c) => { (c as any)[keyName] = clamp(v, min, max); });
     };
 
-    if (!compact || compact === '菜单' || compact === '查看刷屏检测') { await refresh(); return true; }
+    if (!compact || compact === '菜单' || compact === '查看刷屏检测') { if (!canRead) return true; await refresh(); return true; }
+    // 以下全是改配置的写指令：普通成员可看菜单，不能改
+    if (!canManage) return true;
     if (compact === '开关开' || compact === '开关关') {
       const on = compact.endsWith('开');
       gqSpam.editCfg(ctx, gid, (c) => { c.on = on; });

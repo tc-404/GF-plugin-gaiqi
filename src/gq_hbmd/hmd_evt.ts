@@ -160,14 +160,23 @@ export const gqHmd = {
     // ---- hbmd 前缀：菜单 / 开关 / 功能介绍 ----
     if (/^hbmd/i.test(text)) {
       gqMem.put(gid, gqTx.s(ev?.id));
-      if (!gqPerm.canManage(ctx, ev)) return true;
       const body = text.slice(4).replace(/^[\s:：]*/, '').trim();
       const compact = body.replace(/\s+/g, '');
-      if (!body || /^菜单$/i.test(compact)) { await showMenu(ctx, gid, ev); return true; }
+      const canRead = gqPerm.canRead(ctx, ev);
+      const canManage = gqPerm.canManage(ctx, ev);
+      if (!body || /^菜单$/i.test(compact)) {
+        if (!canRead) return true;
+        // 普通成员也能看菜单：showMenu 按开关显示（有权）/（无权），写操作照样拦
+        await showMenu(ctx, gid, ev);
+        return true;
+      }
       if (compact === '功能介绍' || compact === '说明书') {
+        if (!canRead) return true;
         await reply(hmdMenu.manual(gqTx.link('返回菜单', 'hbmd')));
         return true;
       }
+      // 以下全是改配置的写指令：普通成员可看不可改，保持原机制静默忽略
+      if (!canManage) return true;
       if (compact === '开关开' || compact === '开关关' || compact === '本群开关开' || compact === '本群开关关') {
         if (!gqPerm.isGroupAdmin(ev)) { await reply('✕ 本群开关仅群主/管理员可设置'); return true; }
         hmdStore.setGroupOn(ctx, gid, compact.endsWith('开'));

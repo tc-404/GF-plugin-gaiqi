@@ -220,14 +220,92 @@ let taskSeq = 0;
 const logInfo = (ctx: any, msg: string): void => { ctx?.logger?.info?.(`[spjx] ${msg}`); };
 const logError = (ctx: any, msg: string): void => { ctx?.logger?.error?.(`[spjx] ${msg}`); };
 
-// 归一化链接做去重 key：去协议头/域名前缀/尾部斜杠，统一小写。
+// 最终输出（视频下载/分片上传、PDF、音频）挂后台队列：
+// 宿主对 plugin_onmessage 有 30 秒超时（超时后放弃等待继续派发，同群后续消息被串行卡住），
+// 40MB+ 视频下载 + 上传常要 30~60 秒，不能等它们结束才让 onmessage 返回。
+const bgJobs = new Set<Promise<void>>();
+const trackJob = (job: Promise<void>): void => {
+  bgJobs.add(job);
+  void job.finally(() => { bgJobs.delete(job); });
+};
+
+// B站同一内容常以不同形态出现在文本里：带 share_source/vd_source 的长链、短链，以及内嵌的裸 BV/av/ep 号。
+// 不归一化的话同一条视频会被抽成多个 token、解析多遍、报告多条、视频发多次。
+const BILI_HOST_RE = /(?:^|\.)(?:bilibili\.com|bilibili\.cn|bilibili\.cc|bilibili\.net|bilibili\.tv|biliintl\.com|acg\.tv)$/i;
+const biliContentKey = (token: string): string => {
+  const s = String(token || '').trim();
+  const bare = s.match(/^(?:BV[0-9A-Za-z]{10}|av\d{1,12}|(?:ep|ss)\d{1,10})$/i);
+  if (bare) {
+    const raw = bare[0];
+    const kind = /^bv/i.test(raw) ? 'bv' : /^av/i.test(raw) ? 'av' : 'pgc';
+    return 'blbl:' + kind + ':' + raw;
+  }
+  let u: URL;
+  try { u = new URL(/^[a-z]+:\/\//i.test(s) ? s : 'https://' + s); } catch { return ''; }
+  if (!/(?:^|\.)bilibili\.com$/i.test(u.hostname.toLowerCase())) return '';
+  const p = u.pathname;
+  const bv = p.match(/\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/i);
+  if (bv) return 'blbl:bv:' + bv[1];
+  const av = p.match(/\/video\/av(\d{1,12})(?:\/|$)/i);
+  if (av) return 'blbl:av:' + av[1];
+  const pgc = p.match(/\/bangumi\/play\/((?:ep|ss)\d{1,10})(?:\/|$)/i);
+  if (pgc) return 'blbl:pgc:' + pgc[1];
+  return '';
+};
+
+// 归一化链接做去重 key：B站先归到内容 ID（同一视频不同分享参数/裸号算同一条），
+// 其余去协议头/域名前缀/尾部斜杠，统一小写。
 // 同一条 t.me 链接会被通用正则抽成 https://t.me/x、tg 专用正则抽成 t.me/x，
 // 精确去重挡不住，会解析两次、报告显示两条、发两遍文件。
-const linkKey = (s: string): string => String(s || '')
-  .replace(/^https?:\/\//i, '')
-  .replace(/^(?:www\.|m\.)/i, '')
-  .replace(/\/+$/, '')
-  .toLowerCase();
+const linkKey = (s: string): string => {
+  const bili = biliContentKey(s);
+  if (bili) return bili;
+  return String(s || '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/^(?:www\.|m\.)/i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+};
+
+// B站短链（b23.tv 等）先在插件侧展开一次：解析器自带的短链跳转偶发失败时会把原因吞掉，
+// 只剩一句「未找到 BV 号」；这里用普通浏览器头手动跟随跳转，拿到 bilibili.com 内容页链接后
+// 直接交给解析器。只跟 B站/短链白名单域名（防开放跳转 SSRF），失败返回空串走原流程兜底。
+const BILI_SHORT_HOSTS = ['b23.tv', 'bili2233.cn', 'bili22.cn', 'bili23.cn', 'bili33.cn'];
+const hostOf = (u: string): string => {
+  try { return new URL(u).hostname.toLowerCase(); } catch { return ''; }
+};
+const isBiliShort = (u: string): boolean => BILI_SHORT_HOSTS.includes(hostOf(u));
+const isBiliTarget = (u: string): boolean => {
+  const h = hostOf(u);
+  return !!h && (BILI_SHORT_HOSTS.includes(h) || BILI_HOST_RE.test(h));
+};
+async function expandBiliShort(url: string): Promise<string> {
+  let cur = url;
+  try {
+    for (let hop = 0; hop < 5; hop++) {
+      if (!isBiliTarget(cur)) return '';
+      const res = await fetch(cur, {
+        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+        },
+      });
+      try {
+        const body = (res as any)?.body;
+        if (body && typeof body.cancel === 'function') void body.cancel().catch?.(() => {});
+      } catch { /* 取消响应体失败不影响结果 */ }
+      const loc = String((res as any)?.headers?.get?.('location') || '');
+      if (!loc) return '';
+      const next = new URL(loc, cur).toString();
+      if (!isBiliTarget(next)) return '';
+      if (!BILI_SHORT_HOSTS.includes(hostOf(next))) return next;
+      cur = next;
+    }
+  } catch { /* 短链展开失败就交回解析器自己处理 */ }
+  return '';
+}
 
 // tg 帖子无正文时解析器 title 为空，文件名会变成「未命名」。
 // 用「作者+帖号」兜底：作者取解析结果，帖号从 t.me/<频道>/<数字> 末尾取。
@@ -253,8 +331,21 @@ const resourceName = (r: any, ext: string, suffix = ''): string => {
 function extractLinks(text: string): { links: string[]; truncated: boolean } {
   const s = String(text || '');
   const found: string[] = [];
-  for (const m of s.matchAll(/https?:\/\/[^\s<>()\[\]{}「」【】]+/gi)) found.push(m[0]);
-  for (const m of s.matchAll(/\b(?:BV[0-9A-Za-z]{10}|av\d{1,12}|(?:ep|ss)\d{1,10})\b/gi)) found.push(m[0]);
+  const urlSpans: [number, number][] = [];
+  for (const m of s.matchAll(/https?:\/\/[^\s<>()\[\]{}「」【】]+/gi)) {
+    const at = m.index ?? 0;
+    urlSpans.push([at, at + m[0].length]);
+    found.push(m[0]);
+  }
+  // 裸 BV/av/ep/ss 号：已经包在某个 URL 里的不再单独抽出来。
+  // 之前一条 `bilibili.com/video/BVxxx` 会同时抽成「完整 URL」和「BV 号」两份，
+  // 两条都识别成 B站各自解析，导致一次链接出两个解析结果、发两遍视频。
+  for (const m of s.matchAll(/\b(?:BV[0-9A-Za-z]{10}|av\d{1,12}|(?:ep|ss)\d{1,10})\b/gi)) {
+    const at = m.index ?? 0;
+    const end = at + m[0].length;
+    if (urlSpans.some(([a, b]) => at >= a && end <= b)) continue;
+    found.push(m[0]);
+  }
   for (const m of s.matchAll(/(?:www\.|m\.)?(?:t\.me|telegram\.me|telegram\.dog)\/[^\s<>()]+/gi)) found.push(m[0]);
   for (const m of s.matchAll(/(?:(?:xhslink|xhsurl)\.(?:com|cn)|xhs\.com)\/[^\s<>()]+/gi)) found.push(m[0]);
   const seen = new Set<string>();
@@ -316,6 +407,13 @@ const pdfName = (r: any): string => resourceName(r, 'pdf');
 export const gqSpjx = {
   // 测试可替换；生产直接用 kakake 内置解析器
   parser: parseMedia as (text: string) => Promise<any>,
+
+  // 后台输出还有几件在跑（测试/排障用）
+  pendingOutputs(): number { return bgJobs.size; },
+  // 等当前全部后台输出收尾（测试用；生产不调用）
+  async waitIdle(): Promise<void> {
+    while (bgJobs.size) await Promise.allSettled([...bgJobs]);
+  },
 
   file,
   detect: detectPlatform as (text: string) => string | null,
@@ -682,11 +780,18 @@ export const gqSpjx = {
     if (!text) return false;
 
     if (/^spjx/i.test(text.replace(/^\//, ''))) {
-      if (!gqPerm.canManage(ctx, ev)) return true;
       const cmd = text.replace(/^\//, '').slice(4).replace(/^[\s:：]*/, '').trim();
       const compact = cmd.replace(/\s+/g, '');
       const reply = (s: string): Promise<void> => gqSend.md(ctx, gid, s);
-      if (!compact || /^菜单$/i.test(compact)) { await gqSpjx.showMenu(ctx, gid); return true; }
+      const canRead = gqPerm.canRead(ctx, ev);
+      const canManage = gqPerm.canManage(ctx, ev);
+      if (!compact || /^菜单$/i.test(compact)) {
+        if (!canRead) return true;
+        await gqSpjx.showMenu(ctx, gid);
+        return true;
+      }
+      // 以下全是改开关/参数的写指令：普通成员可看菜单，不能改
+      if (!canManage) return true;
       if (compact === '开关开' || compact === '开关关') {
         gqSpjx.editCfg(ctx, gid, (c) => { c.on = compact === '开关开'; return ''; });
         await gqSpjx.refreshMenu(ctx, gid);
@@ -749,14 +854,16 @@ export const gqSpjx = {
     logInfo(ctx, `任务${task} 已分配 · 群=${gqTx.short(gid)} · 提取=${links.length}${truncated ? `(上限${MAX_LINKS})` : ''} · 有效=${valid} · ${brief}`);
 
     const collected: any[] = [];
-    const outputJobs: Promise<void>[] = [];
     const tasks = [...groups.entries()].map(async ([platform, tokens]) => {
       const label = `${LABELS[platform] || platform}×${tokens.length}`;
       logInfo(ctx, `任务${task} ${label} 开始解析`);
       const errs: string[] = [];
       const parsed = await Promise.all(tokens.map(async (token) => {
         try {
-          const r = await gqSpjx.parser(token);
+          // B站短链先本地展开再解析：解析器自带短链跳转偶发失败时会把原因吞成「未找到 BV 号」
+          const target = isBiliShort(token) ? ((await expandBiliShort(token)) || token) : token;
+          if (target !== token) logInfo(ctx, `任务${task} 短链已展开 · ${gqTx.short(token)} → ${gqTx.short(target)}`);
+          const r = await gqSpjx.parser(target);
           if (!r?.ok) errs.push(`${gqTx.short(token)}=${String(r?.message || '未知错误')}`);
           return { token, r };
         } catch (e: any) {
@@ -772,9 +879,9 @@ export const gqSpjx = {
       }
       // 解析一出结果就入报告队列，不等视频/PDF 这些最终输出
       for (const it of parsed) collected.push({ ...it, platform, order: links.indexOf(it.token), pdfPlanned: planPdf(it.r, cfg) });
-      // 最终结果（视频/PDF）后台各发各的，谁先完成谁先发，不阻塞报告
+      // 最终结果（视频/PDF）挂后台各发各的，谁先完成谁先发，不阻塞报告
       for (const it of parsed) {
-        outputJobs.push(
+        trackJob(
           gqSpjx.sendOutputs(ctx, gid, it, cfg).catch((e: any) => {
             logError(ctx, `任务${task} 平台=${platform} 结果输出失败：${String(e?.message || e)}`);
           }),
@@ -789,8 +896,8 @@ export const gqSpjx = {
     } catch (e: any) {
       logError(ctx, `任务${task} 报告输出失败：${String(e?.stack || e?.message || e)}`);
     }
-    // 后台的最终输出仍要收尾，避免宿主提前回收上下文
-    await Promise.allSettled(outputJobs);
+    // 最终输出（视频/PDF/音频）已在后台继续跑（trackJob），这里不等：
+    // 等的话大视频下载 + 分片上传会超过宿主 30 秒超时，还会把同群后续消息的派发卡住。
     return true;
   },
 };

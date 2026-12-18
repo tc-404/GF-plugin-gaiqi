@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { plugin_init, plugin_onmessage, plugin_onevent } from '../src/gq_entry.ts';
+import { gqSpjx } from '../src/gq_core/gq_spjx.ts';
 
 export type Sent = { path: string; body: any; content: string; id: string };
 export type Call = { path: string; method: string; body: any };
@@ -148,10 +149,12 @@ export const makeHarness = () => {
       await plugin_init(ctx);
     },
     // 一次事件可能触发多条消息，返回最后一条
+    // spjx 的最终输出（视频/PDF/音频）已改为后台任务，测试仍等它收尾后再断言
     async run(ev: any): Promise<string> {
       const before = sent.length;
       await plugin_onmessage(ctx, ev);
       await plugin_onevent(ctx, ev);
+      await gqSpjx.waitIdle();
       return sent.length > before ? sent[sent.length - 1].content : '';
     },
     setSuperAdmins(ids: string): void {

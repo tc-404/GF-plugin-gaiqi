@@ -45,7 +45,7 @@ export const gqHelp = {
     const gid = gqTx.s(ev?.group_openid);
     if (!gid) return true;
     gqMem.put(gid, gqTx.s(ev?.id));
-    if (gqPerm.canManage(ctx, ev)) await gqSend.md(ctx, gid, gqHelp.menu());
+    if (gqPerm.canRead(ctx, ev)) await gqSend.md(ctx, gid, gqHelp.menu());
     return true;
   },
 };

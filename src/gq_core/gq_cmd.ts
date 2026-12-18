@@ -1,4 +1,5 @@
-// gq_cmd: rqsh 指令，实时校验发言人身份，仅群主 / 管理员可用
+// gq_cmd: rqsh 指令：普通成员只可看菜单 / 功能介绍（canRead）；
+// 规则/列表、待审列表与翻页、页脚回、改配置和审批都只认群主/管理员/最高管理员（canManage）。
 import { gqTx } from '../gq_util/gq_tx.ts';
 import { gqPerm } from '../gq_util/gq_perm.ts';
 import { gqStore } from '../gq_util/gq_store.ts';
@@ -15,7 +16,6 @@ export const gqCmd = {
   async handle(ctx: any, ev: any): Promise<void> {
     if (!ev) return;
     if (ev.t !== 'GROUP_AT_MESSAGE_CREATE' && ev.t !== 'GROUP_MESSAGE_CREATE') return;
-    if (!gqPerm.canManage(ctx, ev)) return;
 
     let text = gqTx.s(ev?.content).replace(/^(?:<@!?[^>]*>\s*)+/, '').replace(/^\//, '').trim();
     const gid = gqTx.s(ev?.group_openid);
@@ -29,9 +29,10 @@ export const gqCmd = {
       gqBack.bind(b.token, gqSend.id(res));
     };
 
-    // 点页脚：撤回那一屏，再把菜单重新摆出来
+    // 点页脚：撤回那一屏，再把菜单重新摆出来（管理操作，普通成员不可用）
     const backHit = text.match(/^rqsh回([0-9a-f]{8})$/i);
     if (backHit) {
+      if (!gqPerm.canManage(ctx, ev)) return;
       const it = gqBack.take(backHit[1]);
       if (it && it.gid === gid && it.mid) await gqSend.recall(ctx, gid, it.mid);
       return reply(gqMenu.text(gqStore.get(ctx, gid)));
@@ -40,6 +41,8 @@ export const gqCmd = {
     // 只认真正发出过的 ID；「1044164606 谁退群了」这类数字消息不算
     const tokenHit = text.match(/^([0-9a-f]{8})([\s\S]*)$/i);
     if (tokenHit && gqPending.known(tokenHit[1])) {
+      // 人工口令是审批申请的特权操作：普通成员拿到口令也执行不了，保持原机制静默忽略
+      if (!gqPerm.canManage(ctx, ev)) return;
       const hit = gqPending.take(tokenHit[1].toLowerCase());
       if (!hit) return reply(gqMenu.bad('这个 ID 无效、已过期，或者已经被处理过了'));
       if (gqTx.s(ev?.group_openid) !== hit.gid) {
@@ -61,10 +64,14 @@ export const gqCmd = {
     text = text.slice(4).replace(/^[\s:：]*/, '').trim();
     const compact = text.replace(/\s+/g, '');
     const take = (key: string): string => gqTx.s(text.slice(key.length).replace(/^[\s:：]*/, '')).trim();
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
 
-    if (!text || /^菜单$/i.test(compact)) return reply(gqMenu.text(gqStore.get(ctx, gid)));
+    if (!text || /^菜单$/i.test(compact)) { if (!canRead) return; return reply(gqMenu.text(gqStore.get(ctx, gid))); }
+    if (compact === '功能介绍' || compact === '说明书') { if (!canRead) return; return page((b) => gqMenu.manual(b)); }
+    // 以下规则/列表、待审列表与翻页、改配置都是管理操作：普通成员只保留菜单和功能介绍
+    if (!canManage) return;
     if (compact === '列表' || compact === '规则') return page((b) => gqMenu.list(gqStore.get(ctx, gid), b));
-    if (compact === '功能介绍' || compact === '说明书') return page((b) => gqMenu.manual(b));
     const waitKey = gid + gqTx.s(ev?.author?.member_openid);
     const paged = async (action: 'start' | 'prev' | 'next'): Promise<void> => {
       const b = gqBack.make(gid, 'rqsh');

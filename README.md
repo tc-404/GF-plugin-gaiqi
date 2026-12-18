@@ -69,7 +69,7 @@ QQ 官方机器人群管套件：入群审核 / 入群验证 / 违禁词 / 禁�
 ├── webui/admin.html             # 后台页面（单文件，原生 JS）
 ├── tests/
 │   ├── fake.ts                  # 假宿主：拦截 ctx.actions.call 收消息、模拟 QQ 接口
-│   ├── fmt.test.ts              # 全量回归测试（116 个用例 / 547 条消息断言）
+│   ├── fmt.test.ts              # 全量回归测试（120 个用例 / 590 条消息断言）
 │   └── preview.ts               # 生成排版对照页 preview.html（调试用，产物已 gitignore）
 ├── build.mjs                    # 构建脚本（有宿主 / 无宿主两种模式，见第 7 节）
 ├── pack.py                      # 发布打包：GF-plugin-钙妻-v<version>.zip（顶层 GF-plugin-钙妻/）
@@ -98,7 +98,7 @@ dist/
 
 ```bash
 npm ci                # 安装依赖（含 esbuild 开发依赖）
-npm test              # 全量回归测试（116 用例 / 547 条消息断言）
+npm test              # 全量回归测试（120 用例 / 590 条消息断言）
 npm run build         # node build.mjs → dist/（本地找到 kakake 宿主时还会更新宿主目录）
 python pack.py        # 生成 GF-plugin-钙妻-v0.5.0.zip
 ```
@@ -154,7 +154,10 @@ Windows 可用快捷脚本：`build.bat`（本地完整构建）、`test.bat`（
 
 - 群主 / 管理员：事件里的 `author.member_role` 为 `owner` / `admin`。
 - 最高管理员：插件配置页 `superAdmins` 字段（存储在宿主 `configPath` 指向的配置文件里，按非字母数字分隔，大小写不敏感），匹配 `member_openid / id / user_openid / union_openid` 任意一个。
-- 所有管理菜单统一走 `gqPerm.canManage(ctx, ev)`；**仅最高管理员**可操作：全局黑白名单开关/名单增删、视频解析的海外平台开关（TikTok / X / Telegram）。
+- 所有管理/写操作（开关、参数、审批、踢人、解禁、取消验证、名单增删等）统一走 `gqPerm.canManage(ctx, ev)`；**仅最高管理员**可操作：全局黑白名单开关/名单增删、视频解析的海外平台开关（TikTok / X / Telegram）。
+- 普通群成员可直接用的只读入口仅限 `help` 主菜单、各模块菜单与功能介绍、`jylb` 禁言查询（`gqPerm.canRead`，能看不能改）；待验成员（`yzStore.getSession` 有会话）与生效中的黑名单成员连菜单也不可用；`canManage` 为 true 的直接放行。
+- 明细页与写操作统一按 `canManage` 处理，普通成员发送静默忽略：`rqsh` 的规则/列表、待审列表及翻页、页脚回；`rqyz` 的规则、待验列表、页脚回；`hbmd` 的名单列表与查黑白；`wjgl` 的列表/词库/违禁词；以及所有开关与参数修改。
+- `hbmd` 菜单按 `isSuperAdmin / isGroupAdmin` 显示（有权）/（无权），普通成员打开时两项均为无权；菜单里所有开关/名单蓝字普通成员点了发送也不生效。
 - 最高管理员名单用 `gqJson.read(..., { fresh: true })` 读取，配置文件一改立刻生效，不吃读缓存。
 
 ### 3.4 数据落盘（`ctx.dataPath`）
@@ -217,14 +220,18 @@ Windows 可用快捷脚本：`build.bat`（本地完整构建）、`test.bat`（
 ### 3.9 视频解析（`gq_spjx`）
 
 - 入口：`spjx` 指令走 `handle` 前段的指令分支；裸链接在 `cfg.on` 时自动识别，不要求 @。
-- 链接提取：通用 URL、BV/av/ep/ss、t.me、小红书链接四类正则，`linkKey` 归一化去重，**单条消息最多 10 条有效链接**（出现第 11 条才标截断）。
+- 链接提取：通用 URL、BV/av/ep/ss、t.me、小红书链接四类正则，**单条消息最多 10 条有效链接**（出现第 11 条才标截断）。
+  - 已经包在 URL 里的裸 BV/av/ep/ss 号不再单独抽出（否则 `bilibili.com/video/BV...` 会被拆成「完整 URL + BV 号」解析两遍）。
+  - `linkKey` 对 B 站链接按内容 ID 归一（`/video/BV…`、`/video/av…`、`/bangumi/play/ep|ss…` 与裸号同 key），同一条视频带不同分享参数也只解析一次；其余平台沿用去协议头/域名前缀/尾斜杠+小写。
 - 平台能力门控：`supported(key)` 用 `CAP_PROBE` 试探打包进来的 `kakake-parse.mjs` 的 `detectPlatform`，解析器不支持的平台不进菜单、不接指令、不处理链接。
+- B站短链预处理：`b23.tv` 等先由插件自己跟随跳转（`expandBiliShort`，最多 5 跳、只放行 B 站/短链域名白名单）拿到完整内容链接再交给解析器；展开失败原样交回解析器兜底。解析器自带短链跳转失败时会吞掉原因、报成「未找到 BV 号」。
 - 流程：每个平台并发 `parseMedia(token)` → 结果汇入报告队列（按原消息链接顺序排序，合并成一条报告发送）→ 每条结果各自后台发最终输出（PDF 图集 → 视频 → 音频，谁先完成谁先发）。
+  - 最终输出用 `trackJob` 挂后台队列，`handle` 发完报告就返回，**不等视频下载/分片上传**（宿主对 `plugin_onmessage` 有 30 秒超时，超时后同群后续消息会延迟派发；测试用 `gqSpjx.waitIdle()` 等收尾）。
 - 大视频阈值：`VIDEO_SOFT = 30MB`（超过按 `bigVideo` 配置：默认发链接，可改走文件）、`VIDEO_HARD = 200MB`（无论如何只发链接）。下载前先 `HEAD` 探 `Content-Length`，超限不落内存。
 - 上传：≤5MB 二进制直传 `/files`；>5MB 走 `upload_prepare → 顺序 PUT 预签名 URL → upload_part_finish → 合并`，严格串行（官方默认并发 1，并发会 500），单片失败重试 3 次。
 - 视频格式：按文件头嗅探，只有 mp4 走 `file_type=2` 视频，其余（webm/mov 等）按 `file_type=4` 文件发。
 - 图集 PDF：开启 `pdf` 且有效图片 ≥2 张时合成 PDF 发文件，失败补发图片网格兜底。
-- 豁免：黑名单不解析；白名单与待验成员跳过解析（待验成员的消息继续走验证答题）。
+- 豁免：黑名单不解析；待验成员不解析（消息继续走验证答题）；白名单照常解析（只豁免刷屏/禁发/违禁检测）。
 
 ---
 
@@ -246,7 +253,7 @@ QQ Markdown 有几条硬限制，`gq_ui` / `gq_tx` 已经封装好，新增文�
 
 - 入口：`tests/fmt.test.ts`（`npm test` / `test.bat`），运行在 `node --experimental-strip-types`（Node 22+）。
 - `tests/fake.ts` 提供假宿主：`makeHarness()` 造一个 `ctx`，拦截 `actions.call` 把发出的消息收进 `sent`，模拟 `/messages`、`/files`、`/upload_prepare`、`/batch_remove_members`、`/restrict_chat_setting`、`/members/{uid}`、`/bot_state` 等接口；`CMD(text, uid, role, type)` 构造群消息事件；`run(ev)` 依次走 `plugin_onmessage` + `plugin_onevent`，返回最后一条消息。
-- 当前规模：**116 个用例 / 547 条消息断言**，覆盖所有功能分区、权限、事件流、WebUI 接口与 markdown 全量扫描。
+- 当前规模：**120 个用例 / 590 条消息断言**，覆盖所有功能分区、权限、事件流、WebUI 接口与 markdown 全量扫描。`spjx` 的最终输出是后台任务，假宿主的 `run()` 会 `await gqSpjx.waitIdle()` 等收尾后再断言。
 - 全部时间展示按 `Asia/Shanghai` 计算，宿主在 UTC（如 GitHub runner）下同样通过，可本地用 `TZ=UTC npm test` 验证。
 - `tests/preview.ts`（`preview.bat`）用同一批样本生成 `preview.html` 排版对照页，属调试产物，已在 `.gitignore` 中忽略。
 

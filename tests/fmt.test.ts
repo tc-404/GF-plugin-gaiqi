@@ -13,10 +13,11 @@ import { gqSpjx } from '../src/gq_core/gq_spjx.ts';
 import { gqSpam } from '../src/gq_core/gq_spam.ts';
 import { gqForbid } from '../src/gq_core/gq_forbid.ts';
 import { gqWjgl } from '../src/gq_core/gq_wjgl.ts';
+import { gqNotify } from '../src/gq_core/gq_notify.ts';
 import { hmdKick, hmdRole } from '../src/gq_hbmd/hmd_kick.ts';
 import { hmdStore } from '../src/gq_hbmd/hmd_store.ts';
 import { buildPdfAny } from '../src/gq_core/gq_pdf.ts';
-import { plugin_cleanup } from '../src/gq_entry.ts';
+import { plugin_cleanup, plugin_onmessage } from '../src/gq_entry.ts';
 import { gqWebui } from '../src/gq_webui.ts';
 import { gqJson } from '../src/gq_util/gq_json.ts';
 import { gqTz } from '../src/gq_util/gq_tz.ts';
@@ -49,9 +50,99 @@ await test('help 主菜单：群管类 / 工具类分区，视频解析入口就
   const s = await run(CMD('help'));
   assert.equal(s, '**群管类**\n[入群验证](mqqapi://aio/inlinecmd?command=rqyz&enter=false&reply=false) | [入群审核](mqqapi://aio/inlinecmd?command=rqsh&enter=false&reply=false) | [禁言查询](mqqapi://aio/inlinecmd?command=jylb&enter=false&reply=false)\n[刷屏检测](mqqapi://aio/inlinecmd?command=spjc&enter=false&reply=false) | [禁发管理](mqqapi://aio/inlinecmd?command=jf&enter=false&reply=false) | [黑白名单](mqqapi://aio/inlinecmd?command=hbmd&enter=false&reply=false)\n[违禁管理](mqqapi://aio/inlinecmd?command=wjgl&enter=false&reply=false)\n***\n**工具类**\n[视频解析](mqqapi://aio/inlinecmd?command=spjx&enter=false&reply=false)\n***\n**其他类**\n[进退通知](mqqapi://aio/inlinecmd?command=group_jt&enter=false&reply=false) | [获取我的信息](mqqapi://aio/inlinecmd?command=%E8%8E%B7%E5%8F%96%E6%88%91%E7%9A%84%E4%BF%A1%E6%81%AF&enter=false&reply=false)');
   assert.equal(await run(CMD('/Help')), s, '大小写和斜杠前缀也要认');
-  const before = sent.length;
-  await run(CMD('help', 'U_MEMBER', 'member'));
-  assert.equal(sent.length, before, '普通成员不该收到主菜单');
+  // 普通成员也能看主菜单（只读）；待验/黑名单不行见下面的权限分层用例
+  const memberMenu = await run(CMD('help', 'U_MEMBER', 'member'));
+  assert.ok(memberMenu.includes('**群管类**') && memberMenu.includes('**工具类**'), '普通成员也应能看主菜单：' + memberMenu.slice(0, 60));
+});
+
+await test('权限分层：普通成员只看菜单/功能介绍，写操作与规则/列表仅群主/管理员/最高管理员', async () => {
+  const U = 'ORD_READ_1';
+
+  // 普通成员只保留主菜单 + 各模块菜单 / 功能介绍
+  const readCases: [string, string][] = [
+    ['help', '**群管类**'],
+    ['rqsh', '**模式**'],
+    ['rqsh功能介绍', 'rqsh · 入群审核功能介绍'],
+    ['rqyz', '**题目**'],
+    ['rqyz功能介绍', 'rqyz · 入群验证功能介绍'],
+    ['spjc', '**总开关**'],
+    ['jf', '**总开关**'],
+    ['jf功能介绍', '禁发管理 · 功能介绍'],
+    ['wjgl', '**开关**'],
+    ['wjgl功能介绍', '违禁管理 · 功能介绍'],
+    ['hbmd', '**全局开关**'],
+    ['hbmd功能介绍', 'hbmd · 黑白名单功能介绍'],
+    ['group_jt', '**进群通知**'],
+    ['group_jt功能介绍', '进退通知 · 功能介绍'],
+    ['spjx', '**总开关**'],
+    ['jylb', '禁言'],
+  ];
+  for (const [cmd, needle] of readCases) {
+    const out = await run(CMD(cmd, U, 'member'));
+    assert.ok(out.includes(needle), `普通成员发 ${cmd} 应能看到只读内容：` + out.slice(0, 80));
+  }
+
+  // 规则/列表/待审/待验/名单列表/词库：普通成员发了也不该收到响应
+  const restrictedReads = [
+    'rqsh规则', 'rqsh列表', 'rqsh待审', 'rqsh待审上一页', 'rqsh待审下一页',
+    'rqyz规则', 'rqyz待验',
+    '黑名单列表', '本群白名单列表', '查黑白 U1',
+    'wjgl列表', 'wjgl词库', 'wjgl违禁词',
+  ];
+  for (const cmd of restrictedReads) {
+    const before = sent.length;
+    await run(CMD(cmd, U, 'member'));
+    assert.equal(sent.length, before, `普通成员发 ${cmd} 不该有响应`);
+  }
+  // 管理员照旧能看规则 / 待审 / 待验 / 名单列表
+  assert.ok((await run(CMD('rqsh规则'))).includes('当前规则'), '管理员看不到 rqsh 规则');
+  assert.ok((await run(CMD('rqyz规则'))).includes('当前规则'), '管理员看不到 rqyz 规则');
+  assert.ok((await run(CMD('rqsh待审'))).includes('待审 · 第 1 页'), '管理员看不到待审');
+  assert.ok((await run(CMD('rqyz待验'))).includes('待验证 · 0 人'), '管理员看不到待验');
+  assert.ok((await run(CMD('黑名单列表'))).includes('名单未开启'), '管理员没走到名单列表分支');
+  assert.ok((await run(CMD('wjgl列表'))).includes('违禁词'), '管理员看不到违禁词列表');
+
+  // 带权限标记的菜单：普通成员显示无权，管理员照旧显示有权
+  const hm = await run(CMD('hbmd', U, 'member'));
+  assert.ok(hm.includes('（无权）') && !hm.includes('（有权）'), '普通成员看黑白名单菜单应显示无权：' + hm.slice(0, 160));
+  const hmAdmin = await run(CMD('hbmd', 'ADMIN1', 'admin'));
+  assert.ok(hmAdmin.includes('（有权）'), '管理员看黑白名单菜单应显示有权：' + hmAdmin.slice(0, 160));
+
+  // 写操作：普通成员发出去静默（不响应），也不改任何配置
+  const writes = ['rqsh开关开', 'rqyz开关开', 'spjc开关开', 'jf开关开', 'wjgl开关开', 'group_jt进群开', 'spjx开关开', 'hbmd开关开'];
+  for (const cmd of writes) {
+    const before = sent.length;
+    await run(CMD(cmd, U, 'member'));
+    assert.equal(sent.length, before, `普通成员发 ${cmd} 不该有响应`);
+  }
+  assert.equal(gqStore.get(h.ctx, 'G1').on, false, '普通成员改动了入群审核开关');
+  assert.equal(yzStore.getCfg(h.ctx, 'G1').on, false, '普通成员改动了入群验证开关');
+  assert.equal(gqSpam.getCfg(h.ctx, 'G1').on, false, '普通成员改动了刷屏检测开关');
+  assert.equal(gqForbid.getCfg(h.ctx, 'G1').on, false, '普通成员改动了禁发管理开关');
+  assert.equal(gqWjgl.getCfg(h.ctx, 'G1').on, false, '普通成员改动了违禁管理开关');
+  assert.equal(gqNotify.getCfg(h.ctx, 'G1').join, false, '普通成员改动了进退通知开关');
+  assert.equal(gqSpjx.getCfg(h.ctx, 'G1').on, false, '普通成员改动了视频解析开关');
+  assert.equal(hmdStore.isGroupOn(h.ctx, 'G1'), false, '普通成员改动了黑白名单开关');
+
+  // 待验成员：不能用只读指令（消息留在验证流程）
+  await run(CMD('rqyz开关开'));
+  const yzUid = 'ORD_YZ_1';
+  await run({ t: 'GROUP_MEMBER_ADD', id: 'ORD_YZ_EV', group_openid: 'G1', member_openid: yzUid, username: '待验读' });
+  assert.ok(yzStore.getSession(h.ctx, 'G1', yzUid), '没建起验证会话');
+  const b1 = sent.length;
+  await run(CMD('help', yzUid, 'member'));
+  assert.equal(sent.length, b1, '待验成员不该收到菜单');
+  await yzSession.abort(h.ctx, 'G1', yzUid, { recall: false });
+  await run(CMD('rqyz开关关'));
+
+  // 黑名单成员：不能用只读指令（发言即被踢处理，不返回菜单）
+  await run(CMD('hbmd开关开'));
+  await run(CMD('添加本群黑名单 ORD_BL_1'));
+  const b2 = sent.length;
+  await run(CMD('help', 'ORD_BL_1', 'member'));
+  assert.ok(!sent.slice(b2).some((x) => x.content.includes('**群管类**')), '黑名单成员收到了菜单');
+  await run(CMD('删除本群黑名单 ORD_BL_1'));
+  await run(CMD('hbmd开关关'));
 });
 
 const rowOf = (menu: string, label: string): string => lines(menu).find((l) => l.startsWith(`**${label}** `)) || '';
@@ -320,6 +411,103 @@ await test('spjx 多链接：同平台不同链接都解析，完全相同的只
     assert.ok(report.includes('解析报告') && report.includes('标题aaa') && report.includes('标题bbb'), '报告没合并两条：' + report);
   } finally {
     gqSpjx.parser = orig;
+  }
+});
+
+await test('spjx 去重：B 站链接内嵌的 BV 号不再拆成第二条，同一视频只解析一次', async () => {
+  await run(CMD('spjx开关开'));
+  await run(CMD('spjxB站开'));
+  const orig = gqSpjx.parser;
+  const parsed: string[] = [];
+  gqSpjx.parser = async (t: string) => {
+    parsed.push(t);
+    return { ok: true, platform: 'blbl', title: '只该解析一次', author: '', description: '', stats: {}, cover: '', videoUrl: null, images: [], type: 'video' };
+  };
+  try {
+    const cases = [
+      '【教你翻墙】 https://www.bilibili.com/video/BV1EpmUzBEVS/?share_source=copy_web&vd_source=deadbeef',
+      'http://www.bilibili.com/video/BV19iC2zjEKZ',
+      'BV1EpmUzBEVS https://www.bilibili.com/video/BV1EpmUzBEVS/?p=1',
+    ];
+    for (const text of cases) {
+      parsed.length = 0;
+      const before = sent.length;
+      await run(CMD(text));
+      assert.equal(parsed.length, 1, '同一视频解析了 ' + parsed.length + ' 次：' + parsed.join(' | '));
+      const out = sent.slice(before).map((x) => x.content).join('\n');
+      assert.ok(out.includes('只该解析一次'), '解析结果没发出来：' + out.slice(0, 120));
+      assert.ok(!out.includes('解析报告 · 2 条'), '仍然发了双份报告：' + out.slice(0, 120));
+    }
+  } finally {
+    gqSpjx.parser = orig;
+  }
+});
+
+await test('spjx 短链：b23.tv 先在插件侧展开成完整链接，再交给解析器', async () => {
+  await run(CMD('spjx开关开'));
+  await run(CMD('spjxB站开'));
+  const origFetch = globalThis.fetch;
+  const origParser = gqSpjx.parser;
+  const seen: string[] = [];
+  let fetches = 0;
+  globalThis.fetch = (async (_u: any, init: any) => {
+    fetches += 1;
+    assert.equal(init?.redirect, 'manual', '短链展开没用手动跟随');
+    return {
+      status: 302, ok: false,
+      headers: { get: (k: string) => String(k).toLowerCase() === 'location' ? 'https://www.bilibili.com/video/BV1EpmUzBEVS?vd_source=abc' : null },
+      body: { cancel: async () => {} },
+    } as any;
+  }) as any;
+  gqSpjx.parser = async (t: string) => {
+    seen.push(t);
+    return { ok: true, platform: 'blbl', title: '短链视频', author: '', description: '', stats: {}, cover: '', videoUrl: null, images: [], type: 'video' };
+  };
+  try {
+    await run(CMD('【教你翻墙-哔哩哔哩】 https://b23.tv/1Nm6dF0'));
+    assert.equal(fetches, 1, '短链展开请求次数不对：' + fetches);
+    assert.equal(seen.length, 1, '解析次数不对：' + seen.length);
+    assert.ok(/^https:\/\/www\.bilibili\.com\/video\/BV1EpmUzBEVS/.test(seen[0]), '解析器没拿到展开后的完整链接：' + seen[0]);
+
+    // 展开失败（无跳转地址）→ 原样交回解析器，保留它自己的短链处理
+    seen.length = 0;
+    globalThis.fetch = (async () => ({ status: 200, ok: true, headers: { get: () => null }, body: { cancel: async () => {} } })) as any;
+    await run(CMD('https://b23.tv/abc123'));
+    assert.equal(seen.length, 1, '展开失败没回退解析器：' + seen.length);
+    assert.equal(seen[0], 'https://b23.tv/abc123', '回退的 token 不对：' + seen[0]);
+  } finally {
+    globalThis.fetch = origFetch;
+    gqSpjx.parser = origParser;
+  }
+});
+
+await test('spjx 后台输出：plugin_onmessage 不等视频下载上传就返回（避免宿主 30 秒超时）', async () => {
+  await run(CMD('spjx开关开'));
+  const origFetch = globalThis.fetch;
+  const origParser = gqSpjx.parser;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  globalThis.fetch = (async () => {
+    await gate;
+    return { ok: false, status: 403 } as any;
+  }) as any;
+  gqSpjx.parser = async () => ({
+    ok: true, platform: 'dy', title: '后台输出', author: '', description: '', stats: {},
+    cover: '', videoUrl: 'https://v.douyin.com/bg/', images: [], type: 'video',
+  });
+  try {
+    const t0 = Date.now();
+    await plugin_onmessage(h.ctx, { ...CMD('https://v.douyin.com/bg/'), id: 'EV_SP_BG' });
+    assert.ok(Date.now() - t0 < 1000, 'onmessage 被后台输出拖住了 ' + (Date.now() - t0) + 'ms');
+    assert.ok(gqSpjx.pendingOutputs() > 0, '最终输出没有挂后台');
+    release();
+    await gqSpjx.waitIdle();
+    assert.equal(gqSpjx.pendingOutputs(), 0, '后台输出没收尾');
+  } finally {
+    release();
+    await gqSpjx.waitIdle();
+    globalThis.fetch = origFetch;
+    gqSpjx.parser = origParser;
   }
 });
 

@@ -136,21 +136,24 @@ export const gqJylb = {
     const gid = gqTx.s(ev?.group_openid);
     if (!gid) return true;
     gqMem.put(gid, gqTx.s(ev?.id));
-    if (!gqPerm.canManage(ctx, ev)) return true;
 
     const text = raw.slice(4).replace(/^[\s:：]*/, '').trim();
     const compact = text.replace(/\s+/g, '');
     const reply = (msg: string): Promise<void> => gqSend.md(ctx, gid, msg);
     const key = gid + gqTx.s(ev?.author?.member_openid);
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
 
-    if (!text || /^菜单$/i.test(compact)) return void reply(await gqJylb.page(ctx, gid, key, 'start'));
-    if (compact === '上一页') return void reply(await gqJylb.page(ctx, gid, key, 'prev'));
-    if (compact === '下一页') return void reply(await gqJylb.page(ctx, gid, key, 'next'));
+    if (!text || /^菜单$/i.test(compact)) { if (!canRead) return true; return void reply(await gqJylb.page(ctx, gid, key, 'start')); }
+    if (compact === '上一页') { if (!canRead) return true; return void reply(await gqJylb.page(ctx, gid, key, 'prev')); }
+    if (compact === '下一页') { if (!canRead) return true; return void reply(await gqJylb.page(ctx, gid, key, 'next')); }
     const jump = compact.match(/^页(\d+)$/);
-    if (jump) return void reply(await gqJylb.page(ctx, gid, key, Number(jump[1])));
+    if (jump) { if (!canRead) return true; return void reply(await gqJylb.page(ctx, gid, key, Number(jump[1]))); }
 
     const allHit = compact.match(/^全部解禁([0-9a-f]{8})$/i);
     if (allHit) {
+      // 解禁是管理操作：普通成员点了解禁链接也只会静默忽略，不消耗口令
+      if (!canManage) return true;
       const it = gqJylb.take(allHit[1]);
       if (!it || it.gid !== gid || !it.all) return void reply(gqMenu.bad('这个解禁链接已失效'));
       const list = await gqJylb.list(ctx, gid);
@@ -163,6 +166,7 @@ export const gqJylb = {
 
     const oneHit = compact.match(/^解禁([0-9a-f]{8})$/i);
     if (oneHit) {
+      if (!canManage) return true;
       const it = gqJylb.take(oneHit[1]);
       if (!it || it.gid !== gid || !it.uid) return void reply(gqMenu.bad('这个解禁链接已失效'));
       await yzApi.unmute(ctx, gid, it.uid);
@@ -173,6 +177,7 @@ export const gqJylb = {
       return void reply(gqMenu.done(`已解禁 ${gqUi.c(gqTx.short(it.uid))}`));
     }
 
+    if (!canRead) return true;
     return void reply(gqMenu.bad('没有这个指令 · 发 jylb 看禁言列表'));
   },
 };

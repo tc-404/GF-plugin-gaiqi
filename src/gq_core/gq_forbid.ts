@@ -249,17 +249,21 @@ export const gqForbid = {
     }
     if (!matched) return false;
     if (!body) body = '菜单';
-    if (!gqPerm.canManage(ctx, ev)) return true;
     const compact = body.replace(/\s+/g, '');
     const parts = body.trim().split(/\s+/).filter(Boolean);
     const reply = (s: string): Promise<void> => gqSend.md(ctx, gid, s);
     const refresh = async (): Promise<void> => gqForbid.refreshMenu(ctx, gid);
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
 
-    if (!compact || compact === '菜单') { await refresh(); return true; }
+    if (!compact || compact === '菜单') { if (!canRead) return true; await refresh(); return true; }
     if (compact === '功能介绍') {
+      if (!canRead) return true;
       await gqSend.md(ctx, gid, manualText());
       return true;
     }
+    // 以下全是改配置的写指令：普通成员可看菜单/功能介绍，不能改
+    if (!canManage) return true;
     if (compact === '开关开' || compact === '开关关') {
       gqForbid.editCfg(ctx, gid, (c) => { c.on = compact.endsWith('开'); });
       await refresh(); return true;

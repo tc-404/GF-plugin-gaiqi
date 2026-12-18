@@ -325,11 +325,19 @@ export const gqNotify = {
       .replace(/^\//, '')
       .replace(/^[\t ]+/, '');
     if (!/^group_jt/i.test(cleaned)) return false;
-    if (!gqPerm.canManage(ctx, ev)) return true;
     const body = cleaned.slice('group_jt'.length).replace(/^[\t :：]*/, '');
     const compact = body.replace(/\s+/g, '');
     const reply = (s: string): Promise<void> => gqSend.md(ctx, gid, s);
-    if (!compact || /^菜单$/i.test(compact)) { await gqNotify.showMenu(ctx, gid); return true; }
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
+    if (!compact || /^菜单$/i.test(compact)) { if (!canRead) return true; await gqNotify.showMenu(ctx, gid); return true; }
+    if (compact === '功能介绍') {
+      if (!canRead) return true;
+      await gqSend.md(ctx, gid, manualText());
+      return true;
+    }
+    // 以下全是改配置的写指令：普通成员可看菜单/功能介绍，不能改
+    if (!canManage) return true;
     if (/^进群(开|关)$/.test(compact)) {
       gqNotify.editCfg(ctx, gid, (c) => { c.join = compact.endsWith('开'); });
       await gqNotify.refreshMenu(ctx, gid);
@@ -348,10 +356,6 @@ export const gqNotify = {
     if (compact === '重置退群文案' || compact === '重置退群通知文案') {
       gqNotify.editCfg(ctx, gid, (c) => { c.leaveText = DEFAULT_LEAVE; });
       await gqNotify.refreshMenu(ctx, gid);
-      return true;
-    }
-    if (compact === '功能介绍') {
-      await gqSend.md(ctx, gid, manualText());
       return true;
     }
     if (/^设置进群通知文案/i.test(body)) {

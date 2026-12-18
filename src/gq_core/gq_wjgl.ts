@@ -178,14 +178,22 @@ export const gqWjgl = {
       .replace(/^[\t ]+/, '');
     if (!/^wjgl/i.test(raw)) return false;
     const body = raw.slice(4).replace(/^[\t :：]*/, '');
-    if (!gqPerm.canManage(ctx, ev)) return true;
     const trimmed = body.trim();
     const compact = trimmed.replace(/\s+/g, '');
     const reply = (s: string): Promise<void> => gqSend.md(ctx, gid, s);
     const refresh = async (): Promise<void> => gqWjgl.refreshMenu(ctx, gid);
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
 
-    if (!trimmed || compact === '菜单' || compact === '查看违禁管理') { await refresh(); return true; }
-    if (compact === '功能介绍') { await reply(manualText()); return true; }
+    if (!trimmed || compact === '菜单' || compact === '查看违禁管理') { if (!canRead) return true; await refresh(); return true; }
+    if (compact === '功能介绍') { if (!canRead) return true; await reply(manualText()); return true; }
+    if (compact === '列表' || compact === '词库' || compact === '违禁词' || compact === '违禁词列表') {
+      if (!canManage) return true;
+      await reply(gqWjgl.list(ctx, gid));
+      return true;
+    }
+    // 以下全是改配置的写指令：普通成员可看菜单/功能介绍，不能改
+    if (!canManage) return true;
     if (compact === '开关开' || compact === '开关关') {
       gqWjgl.editCfg(ctx, gid, (c) => { c.on = compact.endsWith('开'); });
       await refresh(); return true;
@@ -215,10 +223,6 @@ export const gqWjgl = {
     if (compact === '重置') {
       gqWjgl.editCfg(ctx, gid, (c) => Object.assign(c, { ...DEF, fuzzy: [], exact: [] }));
       await refresh(); return true;
-    }
-    if (compact === '列表' || compact === '词库' || compact === '违禁词' || compact === '违禁词列表') {
-      await reply(gqWjgl.list(ctx, gid));
-      return true;
     }
 
     const scopeOf = (v: string | undefined): 'fuzzy' | 'exact' => (v === '精准' ? 'exact' : 'fuzzy');

@@ -115,33 +115,43 @@ export const yzEvt = {
     }
 
     if (!/^rqyz/i.test(text)) return;
-    if (!gqPerm.canManage(ctx, ev)) return;
     text = text.slice(4).replace(/^[\s:：]*/, '').trim();
     const compact = text.replace(/\s+/g, '');
     const reply = (msg: string): Promise<void> => gqSend.md(ctx, gid, msg);
     const take = (key: string): string => gqTx.s(text.slice(key.length).replace(/^[\s:：]*/, '')).trim();
+    const canRead = gqPerm.canRead(ctx, ev);
+    const canManage = gqPerm.canManage(ctx, ev);
     const page = async (build: (back: string) => string): Promise<void> => {
       const b = gqBack.make(gid, 'rqyz');
       const res = await gqSend.md(ctx, gid, build(b.link));
       gqBack.bind(b.token, gqSend.id(res));
     };
 
-    // 点页脚：撤回那一屏，再把验证菜单重新摆出来
+    // 点页脚：撤回那一屏，再把验证菜单重新摆出来（管理操作，普通成员不可用）
     const backHit = compact.match(/^回([0-9a-f]{8})$/i);
     if (backHit) {
+      if (!canManage) return;
       const it = gqBack.take(backHit[1]);
       if (it && it.gid === gid && it.mid) await gqSend.recall(ctx, gid, it.mid);
       return reply(yzMenu.text(yzStore.getCfg(ctx, gid), yzEvt.hasFull(gid)));
     }
 
-    if (!text || /^菜单$/i.test(compact)) return reply(yzMenu.text(yzStore.getCfg(ctx, gid), yzEvt.hasFull(gid)));
+    if (!text || /^菜单$/i.test(compact)) {
+      if (!canRead) return;
+      return reply(yzMenu.text(yzStore.getCfg(ctx, gid), yzEvt.hasFull(gid)));
+    }
     if (compact === '规则') {
+      if (!canManage) return;
       const cfg = yzStore.getCfg(ctx, gid);
       const active = yzStore.sessions(ctx).filter((x) => x.gid === gid).length;
       return page((b) => yzMenu.rules(cfg, active, yzEvt.hasFull(gid), b));
     }
-    if (compact === '功能介绍' || compact === '说明书') return page((b) => yzMenu.manual(b));
+    if (compact === '功能介绍' || compact === '说明书') {
+      if (!canRead) return;
+      return page((b) => yzMenu.manual(b));
+    }
     if (compact === '待验') {
+      if (!canManage) return;
       const items = yzStore.sessions(ctx)
         .filter((x) => x.gid === gid)
         .map((x) => ({
@@ -152,6 +162,8 @@ export const yzEvt = {
       return page((b) => yzMenu.wait(items, b));
     }
 
+    // 以下全是改配置/取消验证的管理操作：普通成员只可看菜单/说明
+    if (!canManage) return;
     const cancelHit = compact.match(/^取消([0-9a-f]{8})$/i);
     if (cancelHit) {
       const target = yzStore.findToken(ctx, cancelHit[1]);
