@@ -82,6 +82,8 @@ esbuild.buildSync({
 const dist = path.join(root, 'dist');
 const files = ['index.mjs', 'plugin.json', 'package.json', '插件文档.md'];
 const webuiDir = 'webui';
+/** plugin.json 的 background 字段引用的卡片背景图目录，构建时原样带入 dist / zip */
+const pictureDir = 'picture';
 const copyDir = (src, dst) => {
   fs.mkdirSync(dst, { recursive: true });
   for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
@@ -95,6 +97,10 @@ fs.mkdirSync(dist, { recursive: true });
 for (const f of files.slice(1)) fs.copyFileSync(path.join(root, f), path.join(dist, f));
 fs.rmSync(path.join(dist, webuiDir), { recursive: true, force: true });
 copyDir(path.join(root, webuiDir), path.join(dist, webuiDir));
+if (fs.existsSync(path.join(root, pictureDir))) {
+  fs.rmSync(path.join(dist, pictureDir), { recursive: true, force: true });
+  copyDir(path.join(root, pictureDir), path.join(dist, pictureDir));
+}
 console.log('dist: ' + dist);
 
 // ---- 4. 本地有宿主：打 GF-plugin-钙妻.zip 并同步宿主 plugins / runtime 目录 ----
@@ -114,22 +120,34 @@ if (!KAKAKE) {
     if (conn?.appId) runtime = path.join(runtimeBase, String(conn.appId), 'GF-plugin-钙妻');
   } catch { /* 读不到配置就只更新源目录 */ }
 
+  // 打包整个 dist（含 picture/ 背景图等所有产物），保持顶层目录 GF-plugin-钙妻/
+  const addDistToZip = (absDir, zipDir) => {
+    for (const ent of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const abs = path.join(absDir, ent.name);
+      if (ent.isDirectory()) addDistToZip(abs, zipDir + '/' + ent.name);
+      else zip.addLocalFile(abs, zipDir);
+    }
+  };
   const zip = new AdmZip();
-  for (const f of files) zip.addLocalFile(path.join(dist, f), 'GF-plugin-钙妻');
-  for (const f of fs.readdirSync(path.join(dist, webuiDir))) {
-    zip.addLocalFile(path.join(dist, webuiDir, f), 'GF-plugin-钙妻/' + webuiDir);
-  }
+  addDistToZip(dist, 'GF-plugin-钙妻');
   zip.writeZip(zipPath);
 
   fs.rmSync(target, { recursive: true, force: true });
   fs.mkdirSync(target, { recursive: true });
   for (const f of files) fs.copyFileSync(path.join(dist, f), path.join(target, f));
   copyDir(path.join(dist, webuiDir), path.join(target, webuiDir));
+  if (fs.existsSync(path.join(dist, pictureDir))) {
+    copyDir(path.join(dist, pictureDir), path.join(target, pictureDir));
+  }
   if (runtime) {
     fs.mkdirSync(runtime, { recursive: true });
     for (const f of files) fs.copyFileSync(path.join(dist, f), path.join(runtime, f));
     fs.rmSync(path.join(runtime, webuiDir), { recursive: true, force: true });
     copyDir(path.join(dist, webuiDir), path.join(runtime, webuiDir));
+    if (fs.existsSync(path.join(dist, pictureDir))) {
+      fs.rmSync(path.join(runtime, pictureDir), { recursive: true, force: true });
+      copyDir(path.join(dist, pictureDir), path.join(runtime, pictureDir));
+    }
   }
   console.log('zip: ' + zipPath);
   console.log('plugin: ' + target);
