@@ -6,7 +6,7 @@
 QQ 官方机器人群管套件：入群审核 / 入群验证 / 违禁词 / 禁发 / 刷屏检测 / 黑白名单 / 视频解析 / 进退通知，附带一个原生 WebUI 配置后台。
 
 - 插件 ID：`GF-plugin-钙妻`
-- 版本：0.5.0
+- 版本：0.5.1
 - 作者：tc-404
 - 技术栈：TypeScript（esbuild 打成单文件 `index.mjs`，跑在咔咔珂宿主的 Node 环境）+ 原生 JS 单文件 WebUI（无框架）
 - 运行时依赖：无（`@jsquash/webp` / `omggif` / `pngjs` 全部打进 `index.mjs`）
@@ -100,7 +100,7 @@ dist/
 npm ci                # 安装依赖（含 esbuild 开发依赖）
 npm test              # 全量回归测试（120 用例 / 590 条消息断言）
 npm run build         # node build.mjs → dist/（本地找到 kakake 宿主时还会更新宿主目录）
-python pack.py        # 生成 GF-plugin-钙妻-v0.5.0.zip
+python pack.py        # 生成 GF-plugin-钙妻-v0.5.1.zip
 ```
 
 Windows 可用快捷脚本：`build.bat`（本地完整构建）、`test.bat`（跑测试）、`preview.bat`（生成并打开 `preview.html` 排版对照页）。

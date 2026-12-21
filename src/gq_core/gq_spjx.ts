@@ -53,6 +53,87 @@ const probeRemoteSize = async (url: string, headers: Record<string, string>): Pr
   } catch { return 0; }
 };
 
+// 快手 CDN 这条链路实测大约 200KB/s，26MB 用固定 60 秒必被掐掉。
+// 总预算按 64KB/s 估算（下限 60 秒、上限 25 分钟）；未知大小给 8 分钟。
+// 另加 45 秒空闲超时：完全没有新数据才算卡住，并重试一次。总预算用尽不再重试。
+const DL_FLOOR_BPS = 64 * 1024;
+const DL_MIN_MS = 60_000;
+const DL_MAX_MS = 25 * 60 * 1000;
+const DL_UNKNOWN_MS = 8 * 60 * 1000;
+const DL_IDLE_MS = 45_000;
+
+const downloadBudget = (bytes: number): number => {
+  if (!bytes || bytes <= 0) return DL_UNKNOWN_MS;
+  const need = Math.ceil((bytes / DL_FLOOR_BPS) * 1000) + 15_000;
+  return Math.min(DL_MAX_MS, Math.max(DL_MIN_MS, need));
+};
+
+const readBody = async (res: any, bump: () => void): Promise<Buffer> => {
+  const reader = res.body?.getReader?.();
+  if (!reader) {
+    bump();
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const chunks: Buffer[] = [];
+  let got = 0;
+  while (true) {
+    const step = await reader.read();
+    if (step.done) break;
+    const n = step.value?.byteLength || 0;
+    if (!n) continue;
+    got += n;
+    if (got > VIDEO_HARD) {
+      try { await reader.cancel(); } catch { /* 超限不必读完 */ }
+      throw new Error(`超过 ${mb(VIDEO_HARD)} 硬限制`);
+    }
+    chunks.push(Buffer.from(step.value));
+    bump();
+  }
+  return chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+};
+
+// 把平台 CDN 的媒体拉成本地 Buffer。HTTP 错误不重试；连接中途没数据才重试一次。
+const downloadMedia = async (url: string, headers: Record<string, string>, hinted: number): Promise<Buffer> => {
+  let last: any;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctrl = new AbortController();
+    let why: '' | 'IDLE' | 'BUDGET' = '';
+    const arm = (ms: number, code: 'IDLE' | 'BUDGET') => setTimeout(() => {
+      if (ctrl.signal.aborted) return;
+      why = code;
+      ctrl.abort();
+    }, ms);
+    let idle = arm(DL_IDLE_MS, 'IDLE');
+    const total = arm(downloadBudget(hinted), 'BUDGET');
+    const bump = () => {
+      clearTimeout(idle);
+      idle = arm(DL_IDLE_MS, 'IDLE');
+    };
+    try {
+      const res = await fetch(url, { headers, signal: ctrl.signal });
+      bump();
+      if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`);
+      const buf = await readBody(res, bump);
+      if (!buf.length) throw new Error('下载为空');
+      return buf;
+    } catch (e: any) {
+      if (ctrl.signal.aborted) {
+        last = new Error(why === 'IDLE' ? '下载停滞，连接无数据' : '下载超时');
+        last.code = why || 'BUDGET';
+      } else {
+        last = e;
+      }
+      const msg = String(last?.message || last);
+      const retry = attempt === 0 && (last?.code === 'IDLE' || /ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|network/i.test(msg));
+      if (!retry) throw last;
+    } finally {
+      clearTimeout(idle);
+      clearTimeout(total);
+    }
+  }
+  throw last;
+};
+
 type PlatformDef = { key: string; label: string; cmd: string; domestic: boolean };
 const PLATFORMS: PlatformDef[] = [
   { key: 'blbl', label: 'B站', cmd: 'B站', domestic: true },
@@ -664,9 +745,7 @@ export const gqSpjx = {
         if (hinted > VIDEO_HARD) return void await fallback(`超过 ${mb(VIDEO_HARD)} 硬限制`);
         if (hinted > VIDEO_SOFT && cfg.bigVideo === 'link') return void await fallback(`超过 ${mb(VIDEO_SOFT)}，当前设为发链接`);
       }
-      const res = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
-      if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
+      const buf = await downloadMedia(url, headers, hinted);
       size = buf.length;
       if (!size) throw new Error('下载为空');
       // 超过硬限制或软限制内按配置选 link，都不上传
@@ -700,12 +779,7 @@ export const gqSpjx = {
       try { await gqSend.md(ctx, gid, `音频发送失败 ${cleanReason(why)}\n曲名：${song}\n原链接：${url}`); } catch { /* 兜底也失败就认了 */ }
     };
     try {
-      const res = await fetch(url, {
-        headers: gqSpjx.downloadHeaders(String(r?.platform || ''), r),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
+      const buf = await downloadMedia(url, gqSpjx.downloadHeaders(String(r?.platform || ''), r), 0);
       if (!buf.length) throw new Error('下载为空');
       if (buf.length > VIDEO_HARD) return void await fallback(`超过 ${mb(VIDEO_HARD)} 硬限制`);
       const info = await gqSpjx.upload(ctx, gid, buf, 4, fileName);
